@@ -1,0 +1,193 @@
+## Architecture
+- Frontend:
+  - Angular single-page app with feature-based structure, optimized for one main workflow and simple local state.
+  - Recommended feature areas:
+    - `core/`: app shell, routing, API client, environment config, mock role/session state.
+    - `shared/`: reusable UI components, form helpers, table/list components, status badges, date formatting.
+    - `features/matters/`: matter list, matter detail page, matter creation/edit forms.
+    - `features/uploads/`: upload inbox, upload status, extraction review panel.
+    - `features/hearings/`: hearing confirmation/edit screen.
+    - `features/search/`: simple matter/document search and filters.
+    - `features/dashboard/`: matter dashboard summary cards and recent activity widgets.
+  - Primary routes:
+    - `/matters`
+    - `/matters/:id`
+    - `/uploads`
+    - `/uploads/:id/review`
+    - `/hearings/:id/confirm`
+  - Frontend state approach:
+    - Keep server state in Angular services that call the FastAPI API.
+    - Use route-resolved data or component-level loading for simple screens.
+    - Avoid global complexity; only store lightweight session/role state client-side.
+  - UI flow:
+    - User uploads document.
+    - Upload review page shows mocked OCR text, extracted fields, and matter suggestion.
+    - User confirms existing matter or creates a new one.
+    - If hearing is detected, user is taken to hearing confirmation.
+    - User lands on the matter dashboard with updated linked data.
+
+- Backend:
+  - FastAPI app with clear module boundaries and no external service dependencies in v1.
+  - Recommended package structure:
+    - `app/main.py`: FastAPI bootstrap, router registration, middleware.
+    - `app/api/`: route handlers by domain.
+      - `matters.py`
+      - `uploads.py`
+      - `hearings.py`
+      - `search.py`
+    - `app/services/`: business logic layer.
+      - `upload_service.py`
+      - `mock_ocr_service.py`
+      - `mock_extraction_service.py`
+      - `matter_linking_service.py`
+      - `hearing_detection_service.py`
+      - `dashboard_service.py`
+    - `app/models/`: SQLAlchemy models for SQLite tables.
+    - `app/schemas/`: Pydantic request/response models.
+    - `app/db/`: database session, initialization, seed data.
+    - `app/storage/`: local file storage manager for uploaded documents.
+  - API responsibilities:
+    - Accept document uploads and persist file metadata.
+    - Run deterministic mock OCR/extraction pipeline.
+    - Return suggested extracted fields and matter match candidates.
+    - Create or link matters from confirmed review actions.
+    - Create/update hearing records from confirmed detection.
+    - Return matter dashboard payloads optimized for the frontend.
+  - Architectural rule:
+    - Route handlers stay thin.
+    - Services encapsulate all decision logic so real OCR/LLM/calendar integrations can replace mocks later with minimal API changes.
+
+- Database:
+  - SQLite database for all structured data, plus a local filesystem directory for uploaded files.
+  - Core tables:
+    - `users`
+      - `id`, `name`, `role`, `email`, `is_active`, `created_at`
+    - `matters`
+      - `id`, `case_title`, `docket_number`, `case_type`, `court_agency`, `branch`, `client_name`, `opposing_party`, `status`, `current_stage`, `notes`, `created_at`, `updated_at`
+    - `documents`
+      - `id`, `original_filename`, `stored_filename`, `mime_type`, `file_size`, `storage_path`, `uploaded_by_user_id`, `upload_status`, `created_at`
+    - `document_extractions`
+      - `id`, `document_id`, `ocr_text`, `document_type`, `extracted_case_title`, `extracted_docket_number`, `extracted_party_names_json`, `extracted_hearing_date`, `extracted_hearing_time`, `extracted_hearing_purpose`, `extraction_version`, `is_mocked`, `created_at`
+    - `matter_document_links`
+      - `id`, `matter_id`, `document_id`, `link_source`, `confidence_score`, `is_primary`, `created_at`
+    - `hearings`
+      - `id`, `matter_id`, `document_id`, `hearing_date`, `hearing_time`, `purpose`, `location`, `status`, `confirmation_status`, `created_at`, `updated_at`
+    - `stage_history`
+      - `id`, `matter_id`, `stage_name`, `changed_by_user_id`, `change_source`, `created_at`
+  - Why this schema works:
+    - `documents` stores the file record.
+    - `document_extractions` isolates OCR/extraction output so the extraction engine can evolve later.
+    - `matter_document_links` supports suggested linking, confirmed linking, and future multi-document/multi-match cases.
+    - `hearings` stays independent from extraction so users can confirm/edit extracted schedule data cleanly.
+
+- Integration points:
+  - Mock OCR / AI extraction service:
+    - `mock_ocr_service` returns deterministic text output based on file name patterns, seeded sample content, or stored fixture mappings.
+    - `mock_extraction_service` parses that text with deterministic rules to output:
+      - document type
+      - case title
+      - docket number
+      - party names
+      - hearing date/time/purpose when present
+    - Service contract should mirror a future real extraction service interface:
+      - input: document metadata + local file path
+      - output: normalized extraction payload
+  - Matter linking logic:
+    - Matching order:
+      - exact docket number match
+      - normalized case title match
+      - partial case title + party overlap
+      - no confident match -> suggest creating a new matter
+    - Logic should return:
+      - top suggested matter
+      - confidence score
+      - alternative matches
+      - reason codes such as `docket_match`, `title_match`, `party_overlap`, `no_match`
+    - Final link is always user-confirmed in v1.
+  - Hearing detection logic:
+    - Deterministic parser checks extracted text/fields for hearing signals such as:
+      - explicit hearing dates
+      - hearing-related keywords like `notice of hearing`, `hearing`, `set for`, `conference`, `arraignment`, `pre-trial`
+      - optional time and purpose patterns
+    - Output includes:
+      - detected/not detected
+      - proposed hearing date/time
+      - purpose
+      - source confidence/reason
+    - User confirms or edits before record creation.
+  - Future-ready seams:
+    - Replace `mock_ocr_service` with real OCR provider adapter.
+    - Replace `mock_extraction_service` with LLM/rules hybrid extractor.
+    - Add calendar sync adapter without changing hearing storage model.
+
+- Local development setup:
+  - Angular frontend running locally on one dev server.
+  - FastAPI backend running locally on one API server.
+  - SQLite file stored inside the project workspace.
+  - Uploaded documents stored in a local `storage/uploads/` directory.
+  - Seed command or startup seeding populates users, sample matters, and sample documents for demos.
+  - CORS enabled only for the local frontend origin.
+
+- Key tradeoffs:
+  - Chosen approach: deterministic extraction and explicit confirmation over realistic AI behavior.
+    - Benefit: fast, stable localhost build with predictable demos.
+    - Cost: extraction quality is intentionally limited until later iterations.
+  - Chosen approach: SQLite + local file storage instead of cloud storage.
+    - Benefit: zero external dependencies and simple local setup.
+    - Cost: not production-grade and not suitable for multi-user remote deployment yet.
+  - Chosen approach: thin APIs + service layer + extraction tables.
+    - Benefit: easier swap to real OCR/LLM/calendar integrations later.
+    - Cost: slightly more upfront structure than a purely ad hoc prototype.
+
+## Document Upload Flow
+- 1. User uploads a file from the Angular upload inbox.
+- 2. FastAPI saves the file to local storage and creates a `documents` row.
+- 3. `mock_ocr_service` generates deterministic OCR text.
+- 4. `mock_extraction_service` derives normalized extraction fields from the OCR text.
+- 5. `matter_linking_service` evaluates likely matter matches.
+- 6. `hearing_detection_service` checks for hearing data.
+- 7. API returns a review payload containing:
+  - document metadata
+  - OCR text summary
+  - extracted fields
+  - suggested matter match
+  - detected hearing draft
+- 8. User confirms existing matter or creates a new one.
+- 9. User confirms/edits hearing details if present.
+- 10. Backend stores final links and returns the updated matter dashboard payload.
+
+## Matter Dashboard Data Model
+- Dashboard response should aggregate:
+  - matter core fields: case title, docket number, case type, court/agency, branch, status, current stage, notes
+  - recent documents: filename, document type, upload date
+  - linked hearings: date, time, purpose, confirmation status
+  - basic activity markers: last updated date, latest uploaded document, latest hearing change
+  - lightweight summary counts: total documents, total hearings
+- Recommended API shape:
+  - `matter`
+  - `recent_documents`
+  - `hearings`
+  - `activity_summary`
+
+## Recommended Stack And Rationale
+- Primary stack:
+  - Angular for structured frontend modules and scalable routing as the app grows into multiple legal operations screens.
+  - FastAPI for fast iteration, clean service layering, and straightforward typed APIs.
+  - SQLite for zero-config local persistence during MVP.
+  - Tailwind CSS for fast UI implementation without introducing a heavy component dependency.
+- Fallback considered:
+  - A monolithic FastAPI server-rendered UI would be simpler short-term, but it would make the later multi-screen dashboard and richer upload review workflow less flexible.
+- Why this recommendation fits:
+  - It honors the framework default.
+  - It supports the locked localhost-only MVP.
+  - It leaves clean replacement points for real OCR, LLM extraction, Google Calendar sync, and broader legal workflow modules in later iterations.
+
+## Risks And Mitigation
+- Risk: The MVP can feel too fake if mock extraction is random.
+  - Mitigation: Keep extraction deterministic and fixture-driven so demos are believable and repeatable.
+- Risk: Matter linking may feel brittle with limited fields.
+  - Mitigation: Use transparent confidence/reason codes and always require human confirmation.
+- Risk: Schema may become too narrow for later legal workflows.
+  - Mitigation: Keep extraction output and confirmed business records in separate tables from day one.
+- Risk: Angular/FastAPI split adds setup overhead.
+  - Mitigation: Keep boundaries simple, avoid auth complexity, and defer all external integrations.

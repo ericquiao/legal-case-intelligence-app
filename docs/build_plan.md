@@ -1,0 +1,262 @@
+## Build Plan
+- Project structure:
+  - Use a two-app local workspace with clear boundaries:
+    - `backend/` for FastAPI, SQLAlchemy, SQLite, local file storage, and seed data.
+    - `frontend/` for Angular, Tailwind CSS, routing, and workflow screens.
+  - Keep the implementation focused on the happy path:
+    - upload -> review extraction -> confirm matter -> confirm hearing -> view matter dashboard
+  - Store uploaded files locally under backend-managed storage.
+  - Keep all AI/OCR logic deterministic and fixture-driven.
+
+- Files to generate:
+  - Backend:
+    - `backend/app/main.py`
+    - `backend/app/api/__init__.py`
+    - `backend/app/api/uploads.py`
+    - `backend/app/api/matters.py`
+    - `backend/app/api/hearings.py`
+    - `backend/app/api/search.py`
+    - `backend/app/db/session.py`
+    - `backend/app/db/base.py`
+    - `backend/app/db/init_db.py`
+    - `backend/app/models/user.py`
+    - `backend/app/models/matter.py`
+    - `backend/app/models/document.py`
+    - `backend/app/models/document_extraction.py`
+    - `backend/app/models/matter_document_link.py`
+    - `backend/app/models/hearing.py`
+    - `backend/app/models/stage_history.py`
+    - `backend/app/schemas/upload.py`
+    - `backend/app/schemas/matter.py`
+    - `backend/app/schemas/hearing.py`
+    - `backend/app/schemas/search.py`
+    - `backend/app/services/upload_service.py`
+    - `backend/app/services/mock_ocr_service.py`
+    - `backend/app/services/mock_extraction_service.py`
+    - `backend/app/services/matter_linking_service.py`
+    - `backend/app/services/hearing_detection_service.py`
+    - `backend/app/services/dashboard_service.py`
+    - `backend/app/storage/uploads/.gitkeep`
+    - `backend/app/seed/seed_data.py`
+    - `backend/requirements.txt`
+  - Frontend:
+    - `frontend/src/app/app.routes.ts`
+    - `frontend/src/app/core/services/api.service.ts`
+    - `frontend/src/app/core/services/upload.service.ts`
+    - `frontend/src/app/core/services/matter.service.ts`
+    - `frontend/src/app/core/services/hearing.service.ts`
+    - `frontend/src/app/core/services/search.service.ts`
+    - `frontend/src/app/shared/types/api.models.ts`
+    - `frontend/src/app/shared/components/page-header/`
+    - `frontend/src/app/shared/components/status-badge/`
+    - `frontend/src/app/features/uploads/upload-inbox/`
+    - `frontend/src/app/features/uploads/extraction-review/`
+    - `frontend/src/app/features/hearings/hearing-confirmation/`
+    - `frontend/src/app/features/matters/matter-list/`
+    - `frontend/src/app/features/matters/matter-dashboard/`
+    - `frontend/src/styles.css`
+    - `frontend/tailwind.config.js`
+    - `frontend/postcss.config.js`
+
+- Backend setup steps:
+  - Initialize a FastAPI project under `backend/` with a single app entrypoint and modular routers.
+  - Add dependencies for FastAPI, Uvicorn, SQLAlchemy, and Pydantic.
+  - Configure SQLite connection and session management in `app/db/session.py`.
+  - Create declarative model base and import registry in `app/db/base.py`.
+  - Add startup database initialization that creates tables and optionally seeds demo data.
+  - Create a local storage directory for uploaded documents and helper logic to save files with generated names.
+  - Keep route handlers thin and move business logic into `app/services/`.
+
+- Frontend setup steps:
+  - Scaffold Angular app under `frontend/`.
+  - Configure Angular routing for:
+    - `/matters`
+    - `/matters/:id`
+    - `/uploads`
+    - `/uploads/:id/review`
+    - `/hearings/:id/confirm`
+  - Install and configure Tailwind CSS for utility-based styling.
+  - Create a simple application shell with top navigation for uploads and matters.
+  - Add Angular services for uploads, matters, hearings, and search.
+  - Add shared interfaces/types mirroring backend response payloads.
+  - Keep frontend state simple and API-driven; avoid global store libraries.
+
+- API endpoints:
+  - Uploads:
+    - `POST /api/uploads`
+      - Accept multipart file upload.
+      - Save file locally.
+      - Run mock OCR, extraction, matter suggestion, and hearing detection.
+      - Return upload review payload.
+    - `GET /api/uploads/{document_id}/review`
+      - Return stored review payload for an uploaded document.
+    - `POST /api/uploads/{document_id}/confirm-matter`
+      - Confirm selected existing matter or create a new matter.
+      - Persist matter-document link.
+      - Return updated review state and next action.
+  - Hearings:
+    - `POST /api/hearings/confirm`
+      - Confirm or edit detected hearing data for a document/matter pair.
+      - Persist hearing row and return created hearing record.
+    - `GET /api/hearings/{id}`
+      - Return hearing details for the confirmation page if revisited.
+  - Matters:
+    - `GET /api/matters`
+      - Return matter list with lightweight search/filter support.
+    - `POST /api/matters`
+      - Create a new matter from extraction review when no good match exists.
+    - `GET /api/matters/{id}`
+      - Return matter dashboard payload with core fields, recent documents, hearings, and summary stats.
+  - Search:
+    - `GET /api/search`
+      - Query matters/documents by case title, docket number, party name, or document type.
+
+- Database schema:
+  - Implement the architecture tables as SQLAlchemy models:
+    - `users`
+      - `id`, `name`, `role`, `email`, `is_active`, `created_at`
+    - `matters`
+      - `id`, `case_title`, `docket_number`, `case_type`, `court_agency`, `branch`, `client_name`, `opposing_party`, `status`, `current_stage`, `notes`, `created_at`, `updated_at`
+    - `documents`
+      - `id`, `original_filename`, `stored_filename`, `mime_type`, `file_size`, `storage_path`, `uploaded_by_user_id`, `upload_status`, `created_at`
+    - `document_extractions`
+      - `id`, `document_id`, `ocr_text`, `document_type`, `extracted_case_title`, `extracted_docket_number`, `extracted_party_names_json`, `extracted_hearing_date`, `extracted_hearing_time`, `extracted_hearing_purpose`, `extraction_version`, `is_mocked`, `created_at`
+    - `matter_document_links`
+      - `id`, `matter_id`, `document_id`, `link_source`, `confidence_score`, `is_primary`, `created_at`
+    - `hearings`
+      - `id`, `matter_id`, `document_id`, `hearing_date`, `hearing_time`, `purpose`, `location`, `status`, `confirmation_status`, `created_at`, `updated_at`
+    - `stage_history`
+      - `id`, `matter_id`, `stage_name`, `changed_by_user_id`, `change_source`, `created_at`
+  - Add foreign key relationships:
+    - `documents.uploaded_by_user_id -> users.id`
+    - `document_extractions.document_id -> documents.id`
+    - `matter_document_links.matter_id -> matters.id`
+    - `matter_document_links.document_id -> documents.id`
+    - `hearings.matter_id -> matters.id`
+    - `hearings.document_id -> documents.id`
+    - `stage_history.matter_id -> matters.id`
+    - `stage_history.changed_by_user_id -> users.id`
+  - Use table creation on startup for the MVP instead of full migrations.
+
+- Mock OCR/extraction services implementation:
+  - `mock_ocr_service.py`
+    - Read uploaded file metadata and filename.
+    - Use deterministic fixture mapping based on filename or seeded fixture key.
+    - Return a text blob that simulates OCR output.
+  - `mock_extraction_service.py`
+    - Parse mocked OCR text for:
+      - case title
+      - docket number
+      - party names
+      - document type
+      - hearing date
+      - hearing time
+      - hearing purpose
+    - Use straightforward regex/rule-based parsing with seeded examples.
+    - Return normalized extraction payload plus `is_mocked=true`.
+  - `matter_linking_service.py`
+    - Match extracted fields against existing matters in this order:
+      - exact docket number
+      - normalized case title
+      - partial title + party overlap
+    - Return suggested matter, alternatives, confidence score, and reason code.
+  - `hearing_detection_service.py`
+    - Detect hearing intent from extracted fields and hearing keywords.
+    - Produce a draft hearing object only when minimum required fields are present.
+
+- UI components:
+  - Upload inbox:
+    - File upload form.
+    - Recent uploads list.
+    - Upload result status panel.
+  - Extraction review page:
+    - Document metadata summary.
+    - Mock OCR text preview.
+    - Extracted fields card.
+    - Suggested matter match card with confidence reason.
+    - Existing matter select and new matter creation shortcut.
+    - Continue button to hearing confirmation or matter dashboard.
+  - Hearing confirmation page:
+    - Draft hearing details form.
+    - Editable date, time, purpose, and location fields.
+    - Confirm/save action.
+    - Skip/no-hearing action if needed.
+  - Matter list:
+    - Search bar.
+    - Matter table/cards showing case title, docket number, case type, status, and current stage.
+  - Matter dashboard:
+    - Matter summary header.
+    - Recent uploads section.
+    - Linked hearings section.
+    - Activity summary cards.
+
+- Frontend screens:
+  - `UploadInboxComponent`
+    - Handles file selection and upload submission.
+    - Redirects to extraction review on success.
+  - `ExtractionReviewComponent`
+    - Displays review payload returned from `/api/uploads` or `/api/uploads/{id}/review`.
+    - Handles confirm existing matter or create new matter flow.
+  - `HearingConfirmationComponent`
+    - Displays detected hearing draft.
+    - Saves confirmation via `/api/hearings/confirm`.
+    - Redirects to matter dashboard after success.
+  - `MatterListComponent`
+    - Loads seeded matters and search results.
+  - `MatterDashboardComponent`
+    - Loads matter detail/dashboard payload and renders recent uploads + hearing summary.
+
+- Mock data:
+  - Seed users:
+    - Admin / Owner-Lawyer
+    - Secretary
+  - Seed matters:
+    - 3-5 Philippine legal matters with varied case titles, docket numbers, case types, stages, and courts/agencies.
+  - Seed sample uploaded document fixtures:
+    - One notice of hearing that matches an existing matter.
+    - One pleading/notice that suggests creating a new matter.
+    - One document with no hearing detected.
+  - Seed extraction fixture mappings:
+    - Filename or fixture-key based outputs for deterministic OCR/extraction.
+
+- Seed data creation for demo matters/documents:
+  - Create `seed_data.py` to populate users, matters, and optionally a few pre-linked document/hearing records.
+  - Ensure at least one matter dashboard already demonstrates recent uploads and a hearing.
+  - Ensure one upload demo path shows exact docket match.
+  - Ensure one upload demo path shows no confident matter match and triggers matter creation flow.
+
+- Run instructions:
+  - Backend:
+    - install Python dependencies
+    - initialize SQLite database
+    - run FastAPI dev server locally
+  - Frontend:
+    - install Angular/Tailwind dependencies
+    - run Angular dev server locally
+  - Configure frontend API base URL to point to local FastAPI server.
+  - Use seeded sample files or fixture-driven uploads for deterministic demos.
+
+- Verification steps:
+  - Start backend and confirm database/tables are created locally.
+  - Start frontend and confirm routes load without external dependencies.
+  - Upload a sample hearing notice file and verify the review page shows:
+    - mocked OCR text
+    - extracted case title
+    - suggested matter
+    - detected hearing draft
+  - Confirm the matter link and verify a matter-document link row is created.
+  - Confirm the hearing and verify a hearing row is created.
+  - Open the matter dashboard and verify the uploaded document and confirmed hearing appear.
+  - Search for the matter by case title or docket number and verify it appears in results.
+
+- Implementation order:
+  - 1. Scaffold backend project and SQLite setup.
+  - 2. Implement SQLAlchemy models and database initialization.
+  - 3. Add seed data and deterministic mock fixture system.
+  - 4. Build upload, extraction, matter linking, and hearing detection services.
+  - 5. Add API endpoints for uploads, matters, hearings, and search.
+  - 6. Scaffold Angular app, routing, and Tailwind.
+  - 7. Build upload inbox and extraction review screens.
+  - 8. Build hearing confirmation screen.
+  - 9. Build matter list and matter dashboard screens.
+  - 10. Verify the full happy path end-to-end on localhost.

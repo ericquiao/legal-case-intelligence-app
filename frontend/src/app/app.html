@@ -1,0 +1,26 @@
+<div class="app-shell">
+  <aside class="app-sidebar">
+    <div class="brand-block">
+      <p class="brand-kicker">Philippine Legal Practice</p>
+      <h1>Case Intelligence Desk</h1>
+      <p class="brand-copy">
+        Local-first matter intelligence for upload review, hearing confirmation,
+        and dashboard tracking.
+      </p>
+    </div>
+
+    <nav class="app-nav">
+      <a routerLink="/uploads" routerLinkActive="is-active">Upload Inbox</a>
+      <a routerLink="/matters" routerLinkActive="is-active">Matter Registry</a>
+    </nav>
+
+    <div class="sidebar-note">
+      <span class="note-label">Current MVP</span>
+      <p>Upload a document, review deterministic extraction, confirm the matter, and land on the matter dashboard.</p>
+    </div>
+  </aside>
+
+  <main class="app-content">
+    <router-outlet />
+  </main>
+</div>
