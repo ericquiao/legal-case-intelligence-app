@@ -3,17 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  --font-body: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-  --ink: #102130;
-  --ink-soft: #4f5f6f;
-  --paper: #f8f4ea;
-  --paper-strong: #efe6d4;
-  --border: #dccfb5;
-  --accent: #b48a22;
-  --accent-deep: #6b4d0b;
-  --success: #2f6f52;
-  --warning: #8a6133;
+  --font-display: "Aptos", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Aptos", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
 
 * {
@@ -25,12 +16,16 @@ body {
   margin: 0;
   min-height: 100%;
   font-family: var(--font-body);
-  background: var(--paper);
-  color: var(--ink);
+  background:
+    radial-gradient(circle at top, rgba(148, 163, 184, 0.18), transparent 40%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  color: #0f172a;
 }
 
 body {
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button,
@@ -47,18 +42,17 @@ textarea {
 }
 
 .panel {
-  background: rgba(255, 255, 255, 0.74);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(16, 33, 48, 0.08);
-  border-radius: 22px;
-  padding: 1.35rem;
-  box-shadow: 0 20px 45px rgba(11, 25, 37, 0.08);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
 }
 
 .panel-grid {
   display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 
 .field-grid {
@@ -76,23 +70,32 @@ textarea {
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  color: var(--ink-soft);
+  color: #64748b;
 }
 
 .field-stack input,
 .field-stack select,
 .field-stack textarea {
   width: 100%;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.9);
+  border-radius: 0.9rem;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
   padding: 0.9rem 1rem;
-  color: var(--ink);
+  color: #0f172a;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .field-stack textarea {
   min-height: 120px;
   resize: vertical;
+}
+
+.field-stack input:focus,
+.field-stack select:focus,
+.field-stack textarea:focus {
+  outline: none;
+  border-color: #94a3b8;
+  box-shadow: 0 0 0 4px rgba(148, 163, 184, 0.16);
 }
 
 .button-row {
@@ -109,19 +112,20 @@ textarea {
   padding: 0.9rem 1.25rem;
   cursor: pointer;
   transition: transform 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+  font-weight: 600;
 }
 
 .button-primary,
 .upload-button {
-  background: linear-gradient(135deg, var(--accent), #d7b85a);
-  color: #1a1203;
-  box-shadow: 0 12px 28px rgba(180, 138, 34, 0.28);
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
 }
 
 .button-secondary {
   background: #fff;
-  border: 1px solid var(--border);
-  color: var(--ink);
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
 }
 
 .button-primary:hover,
@@ -137,7 +141,7 @@ textarea {
 }
 
 .muted-text {
-  color: var(--ink-soft);
+  color: #64748b;
 }
 
 .metric-grid {
@@ -147,10 +151,10 @@ textarea {
 }
 
 .metric-card {
-  border-radius: 18px;
+  border-radius: 1rem;
   padding: 1rem;
-  background: linear-gradient(160deg, rgba(16, 33, 48, 0.03), rgba(180, 138, 34, 0.12));
-  border: 1px solid rgba(16, 33, 48, 0.08);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
 }
 
 .metric-card span {
@@ -158,7 +162,7 @@ textarea {
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  color: var(--ink-soft);
+  color: #64748b;
 }
 
 .metric-card strong {
